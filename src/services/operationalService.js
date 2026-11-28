@@ -57,7 +57,8 @@ class OperationalService {
         membershipAnalysis,
         trends,
         referralData,
-        pointData
+        pointData,
+        cashInByMethod
       ] = await Promise.all([
         OperationalRepository.getOperationalSummary(tenant_id, branch_id, start_date, end_date),
         OperationalRepository.getTopServices(tenant_id, branch_id, start_date, end_date),
@@ -83,7 +84,12 @@ class OperationalService {
         }).catch(err => {
           console.error('❌ Error fetching point data:', err);
           return null;
-        }) : Promise.resolve(null)
+        }) : Promise.resolve(null),
+        FinanceRepository.getCashInByPaymentMethod(tenant_id, start_date, end_date, branch_id || null)
+          .catch(err => {
+            console.error('❌ Error fetching cash in by payment method:', err);
+            return [];
+          })
       ]);
 
       // Add referral summary to main summary if available
@@ -119,6 +125,12 @@ class OperationalService {
         trends: trends,
         referral: referralData,
         point: pointData,
+        // Uang masuk menurut buku besar, dipecah per metode pembayaran.
+        // `total` = jumlah seluruh metode, jadi sama dengan "Uang Masuk" di beranda.
+        cash_in: {
+          total: cashInByMethod.reduce((sum, item) => sum + (Number(item.total) || 0), 0),
+          by_method: cashInByMethod
+        },
         generated_at: new Date().toISOString()
       };
 
@@ -220,12 +232,15 @@ class OperationalService {
    *   - Uang Masuk
    *     → `FinanceRepository.getCashInByBranch` (buku besar, definisi sama dengan
    *       kartu "Uang Masuk" di "Laporan Keuangan" milik owner)
+   *   - Rincian Uang Masuk per metode (Tunai/QRIS/Transfer)
+   *     → `FinanceRepository.getCashInByPaymentMethod` (sumber yang sama, dipecah
+   *       menurut `finance_accounts.payment_method_id`)
    *
    * Definisi uang sengaja tidak ditulis ulang di sini — masing-masing ranah
    * menyimpan rumusnya sendiri supaya tidak pernah bercabang dua.
    *
    * @param {Object} filters { tenant_id, start_date, end_date }
-   * @returns {Promise<Object>} { [branch_id]: { revenue, cashIn, treatments, items, orders, delta } }
+   * @returns {Promise<Object>} { metrics: { [branch_id]: {...} }, cashInByMethod: Array }
    */
   static async getBranchesPerformance(filters = {}) {
     try {
@@ -243,7 +258,7 @@ class OperationalService {
 
       const { prevStartDate, prevEndDate } = this.buildPreviousPeriod(start_date, end_date);
 
-      const [branchRows, cashInByBranch] = await Promise.all([
+      const [branchRows, cashInByBranch, cashInByMethod] = await Promise.all([
         OperationalRepository.getBranchesPerformance(
           tenant_id,
           start_date,
@@ -251,7 +266,8 @@ class OperationalService {
           prevStartDate,
           prevEndDate
         ),
-        FinanceRepository.getCashInByBranch(tenant_id, start_date, end_date)
+        FinanceRepository.getCashInByBranch(tenant_id, start_date, end_date),
+        FinanceRepository.getCashInByPaymentMethod(tenant_id, start_date, end_date)
       ]);
 
       const metrics = {};
@@ -276,11 +292,12 @@ class OperationalService {
 
       console.log('✅ OperationalService.getBranchesPerformance - Completed:', {
         branches: Object.keys(metrics).length,
+        paymentMethods: cashInByMethod.length,
         period: `${start_date} s/d ${end_date}`,
         comparePeriod: `${prevStartDate} s/d ${prevEndDate}`
       });
 
-      return metrics;
+      return { metrics, cashInByMethod: cashInByMethod || [] };
     } catch (error) {
       console.error('❌ OperationalService.getBranchesPerformance - Error:', error);
       throw new Error(`Failed to get branches performance: ${error.message}`);

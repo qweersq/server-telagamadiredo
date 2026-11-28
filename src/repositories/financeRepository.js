@@ -1349,6 +1349,59 @@ class FinanceRepository {
     }
 
     /**
+     * Rincian "uang masuk" per metode pembayaran (Tunai, QRIS, Transfer, ...).
+     *
+     * Sumber dan filternya sama persis dengan `getCashInByBranch` — buku besar
+     * `finance_transactions` kategori 'credit' — hanya saja dipecah menurut
+     * `finance_accounts.payment_method_id`. Akun tanpa metode jatuh ke nama akun.
+     *
+     * @param {number} tenant_id
+     * @param {string} startDate format YYYY-MM-DD
+     * @param {string} endDate   format YYYY-MM-DD
+     * @param {number|null} branchId opsional — batasi ke satu cabang
+     * @returns {Promise<Array>} [{ method_code, method_name, total, transaction_count }]
+     */
+    static async getCashInByPaymentMethod(tenant_id, startDate, endDate, branchId = null) {
+        try {
+            const branchFilter = branchId ? 'AND ft.branch_id = :branchId' : '';
+
+            const query = `
+                SELECT
+                    COALESCE(pm.code, 'other') AS method_code,
+                    COALESCE(pm.name, fa.name, 'Lainnya') AS method_name,
+                    COALESCE(SUM(ft.final_amount), 0) AS total,
+                    COUNT(ft.id) AS transaction_count
+                FROM finance_transactions ft
+                INNER JOIN finance_categories fc ON ft.category_id = fc.id
+                LEFT JOIN finance_accounts fa ON ft.account_id = fa.id
+                LEFT JOIN payment_methods pm ON fa.payment_method_id = pm.id
+                WHERE ft.tenant_id = :tenant_id
+                AND ft.date >= :startDate
+                AND ft.date < DATE_ADD(:endDate, INTERVAL 1 DAY)
+                AND ft.deletedAt IS NULL
+                AND fc.type = 'credit'
+                ${branchFilter}
+                GROUP BY method_code, method_name
+                ORDER BY total DESC
+            `;
+
+            const results = await sequelize.query(query, {
+                replacements: { tenant_id, startDate, endDate, ...(branchId ? { branchId } : {}) },
+                type: sequelize.QueryTypes.SELECT
+            });
+
+            return results.map((row) => ({
+                method_code: row.method_code,
+                method_name: row.method_name,
+                total: parseFloat(row.total || 0),
+                transaction_count: parseInt(row.transaction_count || 0)
+            }));
+        } catch (error) {
+            throw new Error(`Failed to get cash in by payment method: ${error.message}`);
+        }
+    }
+
+    /**
      * Get membership revenue data for financial report
      */
     static async getMembershipRevenue(tenant_id, branch_id, startDate, endDate) {

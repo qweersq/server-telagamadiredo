@@ -121,7 +121,8 @@ class OperationalController {
    *    SEMUA cabang milik tenant sekaligus. Keputusan owner: supervisor boleh
    *    melihat data & omzet semua cabang.
    *
-   * Response: { success: true, data: { [branch_id]: { revenue, cashIn, treatments, items, orders, delta } } }
+   * Response: { success: true, data: { [branch_id]: { revenue, cashIn, treatments, items, orders, delta } },
+   *             meta: { cashInByMethod: [{ method_code, method_name, total, transaction_count }] } }
    */
   static async getBranchesPerformance(req, res) {
     try {
@@ -151,14 +152,15 @@ class OperationalController {
 
       console.log('📊 OperationalController.getBranchesPerformance - Processing:', filters);
 
-      const branchMetrics = await OperationalService.getBranchesPerformance(filters);
+      const { metrics, cashInByMethod } = await OperationalService.getBranchesPerformance(filters);
 
       console.log('✅ OperationalController.getBranchesPerformance - Success');
 
       return res.status(200).json({
         success: true,
         statusCode: 200,
-        data: branchMetrics
+        data: metrics,
+        meta: { cashInByMethod }
       });
     } catch (error) {
       console.error('❌ OperationalController.getBranchesPerformance - Error:', error);
