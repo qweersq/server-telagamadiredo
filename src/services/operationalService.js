@@ -51,6 +51,7 @@ class OperationalService {
       const [
         summary,
         topServices,
+        orderedItems,
         topCustomers,
         discountAnalysis,
         itemAnalysis,
@@ -62,6 +63,7 @@ class OperationalService {
       ] = await Promise.all([
         OperationalRepository.getOperationalSummary(tenant_id, branch_id, start_date, end_date),
         OperationalRepository.getTopServices(tenant_id, branch_id, start_date, end_date),
+        OperationalRepository.getOrderedItems(tenant_id, branch_id, start_date, end_date),
         OperationalRepository.getTopCustomers(tenant_id, branch_id, start_date, end_date, 10),
         OperationalRepository.getDiscountAnalysis(tenant_id, branch_id, start_date, end_date),
         OperationalRepository.getItemAnalysis(tenant_id, branch_id, start_date, end_date),
@@ -118,6 +120,9 @@ class OperationalService {
         },
         summary: summary,
         top_services: topServices,
+        // Rincian SEMUA layanan/produk yang dipesan (tanpa limit) + kuantitas.
+        // Dipakai modal detail outlet untuk menampilkan "Popmie ×17", dst.
+        ordered_items: orderedItems,
         top_customers: topCustomers,
         discount_analysis: discountAnalysis,
         item_analysis: itemAnalysis,
@@ -137,6 +142,7 @@ class OperationalService {
       console.log('✅ OperationalService.getOperationalReport - Completed:', {
         summary_count: Object.keys(summary).length,
         top_services_count: topServices.length,
+        ordered_items_count: orderedItems.length,
         top_customers_count: topCustomers.length,
         discount_analysis_count: discountAnalysis.length,
         item_analysis_count: itemAnalysis.length,

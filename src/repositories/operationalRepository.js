@@ -200,6 +200,81 @@ class OperationalRepository {
   }
 
   /**
+   * Get ALL ordered treatments (rincian pesanan) with quantity.
+   *
+   * Berbeda dengan getTopServices yang dipakai untuk ranking ringkas, method ini
+   * mengembalikan SEMUA layanan/produk yang terjual pada periode (tanpa limit)
+   * beserta jumlah unitnya, supaya detail outlet bisa menampilkan rincian lengkap
+   * seperti "Popmie ×17".
+   *
+   * Catatan: tabel order_details tidak punya kolom quantity — satu baris = satu
+   * unit, jadi kuantitas dihitung dari COUNT(od.id).
+   */
+  static async getOrderedItems(tenant_id, branch_id, startDate, endDate) {
+    try {
+      console.log('🔍 OperationalRepository.getOrderedItems - Params:', {
+        tenant_id, branch_id, startDate, endDate
+      });
+
+      let branchCondition = '';
+      let branchParams = {};
+
+      if (branch_id) {
+        branchCondition = 'AND o.branch_id = :branch_id';
+        branchParams.branch_id = branch_id;
+      }
+
+      const orderedItemsQuery = `
+        SELECT
+          t.id as treatment_id,
+          t.name as treatment_name,
+          t.type_service,
+          COUNT(od.id) as total_qty,
+          COUNT(DISTINCT od.order_id) as total_orders,
+          COALESCE(SUM(od.final_price), 0) as total_revenue
+        FROM order_details od
+        INNER JOIN treatment t ON od.treatment_id = t.id
+        INNER JOIN orders o ON od.order_id = o.id
+        WHERE o.tenant_id = :tenant_id
+        AND o.entry_date BETWEEN :startDate AND :endDate
+        AND o.deletedAt IS NULL
+        AND od.deletedAt IS NULL
+        AND t.deletedAt IS NULL
+        ${branchCondition}
+        GROUP BY t.id, t.name, t.type_service
+        ORDER BY total_qty DESC, t.name ASC
+      `;
+
+      const params = {
+        tenant_id: tenant_id,
+        startDate: startDate,
+        endDate: endDate,
+        ...branchParams
+      };
+
+      const results = await sequelize.query(orderedItemsQuery, {
+        replacements: params,
+        type: sequelize.QueryTypes.SELECT
+      });
+
+      const result = results.map(item => ({
+        treatment_id: item.treatment_id,
+        treatment_name: item.treatment_name,
+        type_service: item.type_service,
+        total_qty: parseInt(item.total_qty),
+        total_orders: parseInt(item.total_orders),
+        total_revenue: parseFloat(item.total_revenue || 0)
+      }));
+
+      console.log('✅ OperationalRepository.getOrderedItems - Result:', result.length, 'baris');
+      return result;
+    } catch (error) {
+      console.error('❌ OperationalRepository.getOrderedItems - Error:', error);
+      throw new Error(`Failed to get ordered items: ${error.message}`);
+    }
+  }
+
+  /**
    * Get top customers by order count
    */
   static async getTopCustomers(tenant_id, branch_id, startDate, endDate, limit = 10) {
