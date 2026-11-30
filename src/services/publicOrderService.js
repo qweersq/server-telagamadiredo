@@ -277,6 +277,7 @@ class PublicOrderService {
                 id: category.id,
                 name: category.name,
                 type_service: category.type_service,
+                sort_order: Number(category.sort_order) || 0,
             })),
             menu,
             // Bundling belum tersedia (menunggu tabel `bundles`).

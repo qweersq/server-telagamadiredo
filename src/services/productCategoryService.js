@@ -11,17 +11,31 @@ class ProductCategoryService {
             const name = (data.name || '').trim();
             if (!name) throw new Error('Nama kategori wajib diisi');
 
+            const requestedOrder = Number(data.sort_order);
+            const sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0
+                ? requestedOrder
+                : await ProductCategoryRepository.getNextSortOrder(user_tenant_id);
+
             const payload = {
                 tenant_id: user_tenant_id,
                 name,
                 type_service: data.type_service ? String(data.type_service).trim() : null,
                 order_mode: ProductCategoryService.normalizeOrderMode(data.order_mode),
                 description: data.description ?? null,
-                sort_order: Number.isFinite(Number(data.sort_order)) ? Number(data.sort_order) : 0,
+                sort_order: sortOrder,
                 is_active: data.is_active === undefined ? true : Boolean(data.is_active)
             };
 
-            return await ProductCategoryRepository.create(payload);
+            const created = await ProductCategoryRepository.create(payload);
+
+            // Rapikan agar urutan selalu 1..N dan posisi baru benar-benar ditempati
+            await ProductCategoryRepository.applySortPosition(
+                created.id,
+                payload.sort_order,
+                user_tenant_id
+            );
+
+            return await ProductCategoryRepository.getById(created.id, user_tenant_id, user_role);
         } catch (error) {
             throw new Error(error.message);
         }
@@ -63,8 +77,9 @@ class ProductCategoryService {
                 data.name = String(data.name).trim();
                 if (!data.name) throw new Error('Nama kategori wajib diisi');
             }
+            const requestedPosition = data.sort_order !== undefined ? Number(data.sort_order) : undefined;
             if (data.sort_order !== undefined) {
-                data.sort_order = Number.isFinite(Number(data.sort_order)) ? Number(data.sort_order) : 0;
+                data.sort_order = Number.isFinite(requestedPosition) ? requestedPosition : 0;
             }
             if (data.type_service !== undefined) {
                 data.type_service = data.type_service ? String(data.type_service).trim() : null;
@@ -73,10 +88,27 @@ class ProductCategoryService {
                 data.order_mode = ProductCategoryService.normalizeOrderMode(data.order_mode);
             }
 
+            // sort_order diperlakukan sebagai posisi (1 = paling atas) dan diproses
+            // setelah kolom lain tersimpan supaya bisa bertukar posisi dengan kategori lain.
+            const position = data.sort_order;
+            delete data.sort_order;
+
             delete data.id;
             delete data.tenant_id;
 
-            return await ProductCategoryRepository.update(raw.id, data);
+            const updated = await ProductCategoryRepository.update(raw.id, data);
+
+            if (position !== undefined) {
+                await ProductCategoryRepository.applySortPosition(
+                    raw.id,
+                    position,
+                    check.tenant_id ?? user_tenant_id
+                );
+
+                return await ProductCategoryRepository.getById(raw.id, user_tenant_id, user_role);
+            }
+
+            return updated;
         } catch (error) {
             throw new Error(error.message);
         }
@@ -95,6 +127,7 @@ class ProductCategoryService {
             }
 
             await ProductCategoryRepository.delete(id);
+            await ProductCategoryRepository.resequence(check.tenant_id ?? user_tenant_id);
 
             return null;
         } catch (error) {

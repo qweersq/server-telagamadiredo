@@ -50,7 +50,7 @@ class ProductCategoryRepository {
 
             const categories = await ProductCategory.findAll({
                 where: whereClause,
-                order: [['sort_order', 'ASC'], ['name', 'ASC']],
+                order: [['sort_order', 'ASC'], ['id', 'ASC']],
                 limit: pageSize,
                 offset,
                 attributes: [
@@ -109,7 +109,7 @@ class ProductCategoryRepository {
         try {
             const rows = await ProductCategory.findAll({
                 where: { ...this.buildTenantFilter(user_tenant_id, user_role), is_active: true },
-                order: [['sort_order', 'ASC'], ['name', 'ASC']],
+                order: [['sort_order', 'ASC'], ['id', 'ASC']],
                 attributes: ['id', 'name', 'type_service', 'order_mode', 'sort_order'],
                 raw: true
             });
@@ -128,6 +128,80 @@ class ProductCategoryRepository {
 
     static async countProducts(categoryId) {
         return Treatment.count({ where: { category_id: categoryId } });
+    }
+
+    static async getOrderedIds(tenant_id, transaction = null) {
+        const rows = await ProductCategory.findAll({
+            where: { tenant_id },
+            order: [['sort_order', 'ASC'], ['id', 'ASC']],
+            attributes: ['id'],
+            raw: true,
+            transaction
+        });
+
+        return rows.map((row) => Number(row.id));
+    }
+
+    /**
+     * Menempatkan kategori pada posisi tertentu (1 = paling atas).
+     * Bila posisi sudah dipakai kategori lain, keduanya bertukar posisi
+     * lalu seluruh urutan dirapikan menjadi 1..N.
+     */
+    static async applySortPosition(id, position, tenant_id) {
+        const transaction = await sequelize.transaction();
+        try {
+            const ids = await this.getOrderedIds(tenant_id, transaction);
+            const currentIndex = ids.indexOf(Number(id));
+
+            if (currentIndex === -1 || ids.length === 0) {
+                await transaction.commit();
+                return;
+            }
+
+            const targetIndex = Math.min(Math.max(Number(position) - 1, 0), ids.length - 1);
+
+            if (targetIndex !== currentIndex) {
+                [ids[currentIndex], ids[targetIndex]] = [ids[targetIndex], ids[currentIndex]];
+            }
+
+            for (let index = 0; index < ids.length; index += 1) {
+                await ProductCategory.update(
+                    { sort_order: index + 1 },
+                    { where: { id: ids[index] }, transaction, silent: true }
+                );
+            }
+
+            await transaction.commit();
+        } catch (error) {
+            await transaction.rollback();
+            throw new Error(error.message);
+        }
+    }
+
+    /** Merapikan urutan menjadi 1..N tanpa mengubah posisi relatif. */
+    static async resequence(tenant_id) {
+        const transaction = await sequelize.transaction();
+        try {
+            const ids = await this.getOrderedIds(tenant_id, transaction);
+
+            for (let index = 0; index < ids.length; index += 1) {
+                await ProductCategory.update(
+                    { sort_order: index + 1 },
+                    { where: { id: ids[index] }, transaction, silent: true }
+                );
+            }
+
+            await transaction.commit();
+        } catch (error) {
+            await transaction.rollback();
+            throw new Error(error.message);
+        }
+    }
+
+    static async getNextSortOrder(tenant_id) {
+        const max = await ProductCategory.max('sort_order', { where: { tenant_id } });
+
+        return (Number(max) || 0) + 1;
     }
 
     static async update(id, data) {
