@@ -467,7 +467,7 @@ class PublicOrderService {
      * `method`: 'QRIS' (default) atau 'CASHIER'.
      */
     static async createPublicOrder(payload = {}) {
-        const { token, customer = {}, items, serve_mode, landmark, note, method } = payload;
+        const { token, customer = {}, items, serve_mode, landmark, packaging, note, method } = payload;
 
         const tableToken = await this.resolveTableToken(token);
         const branch = tableToken.branch;
@@ -479,6 +479,9 @@ class PublicOrderService {
         const serveMode = serve_mode === 'takeaway' ? 'takeaway' : 'dine-in';
         const landmarkValue = serveMode === 'dine-in' ? (String(landmark || '').trim() || null) : null;
         if (serveMode === 'dine-in' && !landmarkValue) throw new Error('Patokan / lokasi antar wajib dipilih');
+
+        // Penyajian (bungkus / makan di tempat) — terpisah dari cara ambil.
+        const packagingValue = packaging === 'dibungkus' ? 'dibungkus' : 'makan-di-tempat';
 
         const payMethod = String(method || 'QRIS').toUpperCase() === 'CASHIER' ? 'CASHIER' : 'QRIS';
 
@@ -510,6 +513,7 @@ class PublicOrderService {
             customer_note: note ? String(note).slice(0, 255) : null,
             serve_mode: serveMode,
             landmark: landmarkValue,
+            packaging: packagingValue,
             table_number: tableToken.table_number || null,
             cart_json: JSON.stringify({ lines, quantity }),
         });
@@ -591,6 +595,7 @@ class PublicOrderService {
             expires_at: draft.expires_at,
             serve_mode: draft.serve_mode,
             landmark: draft.landmark,
+            packaging: draft.packaging,
             customer_name: draft.customer_name,
             customer_phone: draft.customer_phone,
             customer_note: draft.customer_note,
@@ -833,6 +838,7 @@ class PublicOrderService {
                     quantity: toNumber(cart.quantity) || lines.reduce((total, line) => total + toNumber(line.quantity), 0),
                     order_type: draft.serve_mode || 'dine-in',
                     serve_mode: draft.serve_mode || 'dine-in',
+                    packaging: draft.packaging || 'makan-di-tempat',
                     table_number: draft.table_number || null,
                     customer_note: draft.customer_note || null,
                     landmark: draft.landmark || null,
@@ -1162,6 +1168,7 @@ class PublicOrderService {
                 customer_note: draft.customer_note,
                 serve_mode: draft.serve_mode,
                 landmark: draft.landmark,
+                packaging: draft.packaging,
                 table_number: draft.table_number,
                 branch_id: draft.branch_id,
                 branch_name: draft.branch?.name || null,

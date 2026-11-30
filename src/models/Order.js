@@ -134,6 +134,11 @@ const Order = sequelize.define('orders', {
         allowNull: true,
         comment: 'Patokan antar, mis. "Kolam Anak Seluncuran"'
     },
+    packaging: {
+        type: DataTypes.ENUM('makan-di-tempat', 'dibungkus'),
+        allowNull: true,
+        comment: 'Penyajian: makan-di-tempat = tanpa bungkus, dibungkus = dikemas untuk dibawa'
+    },
     table_qr_token_id: {
         type: DataTypes.INTEGER,
         allowNull: true,
