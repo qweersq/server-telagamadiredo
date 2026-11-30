@@ -65,10 +65,6 @@ const OnlinePayment = sequelize.define('online_payments', {
         type: DataTypes.STRING(60),
         allowNull: true,
     },
-    packaging: {
-        type: DataTypes.ENUM('makan-di-tempat', 'dibungkus'),
-        allowNull: true,
-    },
     table_number: {
         type: DataTypes.STRING(20),
         allowNull: true,

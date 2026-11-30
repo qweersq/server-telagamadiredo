@@ -480,7 +480,8 @@ class PublicOrderService {
         const landmarkValue = serveMode === 'dine-in' ? (String(landmark || '').trim() || null) : null;
         if (serveMode === 'dine-in' && !landmarkValue) throw new Error('Patokan / lokasi antar wajib dipilih');
 
-        // Penyajian (bungkus / makan di tempat) — terpisah dari cara ambil.
+        // Penyajian per item (bungkus / makan di tempat). Disimpan apa adanya di
+        // `cart_json`, lalu dipetakan ke `order_details.serve_mode` saat order dibuat.
         const packagingValue = packaging === 'dibungkus' ? 'dibungkus' : 'makan-di-tempat';
 
         const payMethod = String(method || 'QRIS').toUpperCase() === 'CASHIER' ? 'CASHIER' : 'QRIS';
@@ -513,9 +514,10 @@ class PublicOrderService {
             customer_note: note ? String(note).slice(0, 255) : null,
             serve_mode: serveMode,
             landmark: landmarkValue,
-            packaging: packagingValue,
             table_number: tableToken.table_number || null,
-            cart_json: JSON.stringify({ lines, quantity }),
+            // `packaging` belum punya kolom sendiri; disimpan bersama keranjang.
+            // Nilai: 'dibungkus' | 'makan-di-tempat'.
+            cart_json: JSON.stringify({ lines, quantity, packaging: packagingValue }),
         });
 
         // Beri tahu kasir (SSE) supaya badge "Pesanan Online" langsung ter-update.
@@ -595,7 +597,8 @@ class PublicOrderService {
             expires_at: draft.expires_at,
             serve_mode: draft.serve_mode,
             landmark: draft.landmark,
-            packaging: draft.packaging,
+            // 'makan-di-tempat' | 'dibungkus'
+            packaging: cart.packaging || 'makan-di-tempat',
             customer_name: draft.customer_name,
             customer_phone: draft.customer_phone,
             customer_note: draft.customer_note,
@@ -793,6 +796,14 @@ class PublicOrderService {
         const lines = Array.isArray(cart.lines) ? cart.lines : [];
         if (!lines.length) throw new Error('Keranjang pesanan kosong');
 
+        // Penyajian per item: 'dine-in' = makan di tempat, 'takeaway' = dibungkus.
+        // Draft lama belum punya nilai ini → ikut cara ambil supaya tetap wajar.
+        const packagingMode = cart.packaging === 'dibungkus'
+            ? 'takeaway'
+            : cart.packaging === 'makan-di-tempat'
+                ? 'dine-in'
+                : (draft.serve_mode || 'dine-in');
+
         const incomeMethod = String(method || (draft.method === 'CASHIER' ? 'cash' : 'qris')).toLowerCase();
 
         const subtotal = toNumber(draft.subtotal);
@@ -836,9 +847,8 @@ class PublicOrderService {
                     tenant_id: draft.tenant_id,
                     entry_date: entryDate,
                     quantity: toNumber(cart.quantity) || lines.reduce((total, line) => total + toNumber(line.quantity), 0),
-                    order_type: draft.serve_mode || 'dine-in',
+                    order_type: packagingMode,
                     serve_mode: draft.serve_mode || 'dine-in',
-                    packaging: draft.packaging || 'makan-di-tempat',
                     table_number: draft.table_number || null,
                     customer_note: draft.customer_note || null,
                     landmark: draft.landmark || null,
@@ -860,7 +870,7 @@ class PublicOrderService {
                             base_price: toNumber(line.price),
                             final_price: toNumber(line.price),
                             status: 'antrian',
-                            serve_mode: draft.serve_mode || 'dine-in',
+                            serve_mode: packagingMode,
                             production_branch_id: line.production_branch_id || branch.id,
                             description: line.note ? String(line.note).slice(0, 255) : null,
                         });
@@ -1168,7 +1178,7 @@ class PublicOrderService {
                 customer_note: draft.customer_note,
                 serve_mode: draft.serve_mode,
                 landmark: draft.landmark,
-                packaging: draft.packaging,
+                packaging: cart.packaging || 'makan-di-tempat',
                 table_number: draft.table_number,
                 branch_id: draft.branch_id,
                 branch_name: draft.branch?.name || null,

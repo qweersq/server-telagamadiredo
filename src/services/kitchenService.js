@@ -66,16 +66,9 @@ const formatServeMode = (serveMode, orderType) => {
 };
 
 /**
- * Penyajian (bungkus / tidak). Order lama belum punya nilai ini, jadi jatuh
- * kembali ke `serve_mode` supaya struk lama tetap tercetak wajar.
+ * Baris "Antar" di header tiket: diantar ke mana, atau diambil di cafe.
+ * (Penyajian per item pakai `order_details.serve_mode` → Dine In / Bawa Pulang.)
  */
-const formatPackaging = (packaging, serveMode, orderType) => {
-    if (packaging === 'dibungkus') return 'Dibungkus';
-    if (packaging === 'makan-di-tempat') return 'Makan di Tempat';
-    return formatServeMode(serveMode, orderType);
-};
-
-/** Baris "Antar" di header tiket: diantar ke mana, atau diambil di cafe. */
 const formatServeLine = (serveMode, landmark) => {
     if (serveMode === 'takeaway') return 'Ambil di cafe';
     if (landmark) return `Diantar ke ${landmark}`;
@@ -85,7 +78,7 @@ const formatServeLine = (serveMode, landmark) => {
 // Kode invoice ada di `payments.code`, bukan di tabel orders.
 const ORDER_ATTRIBUTES = [
     'id', 'order_type', 'table_number', 'entry_date', 'branch_id',
-    'customer_note', 'createdAt', 'serve_mode', 'landmark', 'packaging',
+    'customer_note', 'createdAt', 'serve_mode', 'landmark',
 ];
 
 const ORDER_INCLUDE = [
@@ -138,7 +131,6 @@ class KitchenService {
                 order_type: order.order_type,
                 serve_mode: order.serve_mode,
                 landmark: order.landmark,
-                packaging: order.packaging,
                 table_number: order.table_number,
                 entry_date: order.entry_date,
                 customer_note: order.customer_note,
@@ -268,7 +260,6 @@ class KitchenService {
                     order_type: order.order_type,
                     serve_mode: formatServeMode(order.serve_mode, order.order_type),
                     serve_line: formatServeLine(order.serve_mode, order.landmark),
-                    packaging: formatPackaging(order.packaging, order.serve_mode, order.order_type),
                     table_number: order.table_number,
                     customer_name: order.customer?.name || null,
                     cashier_name: order.creator?.name || null,
@@ -284,10 +275,9 @@ class KitchenService {
             const ticket = map.get(key);
             const options = formatOptions(detail.options_json);
             const serveMode = formatServeMode(detail.serve_mode, order.order_type);
-            const packaging = ticket.packaging || serveMode;
             const note = detail.description || null;
             // Baris dengan treatment + opsi + penyajian + catatan sama digabung jadi satu baris qty.
-            const signature = [detail.treatment_id, options.join('|'), packaging, note].join('::');
+            const signature = [detail.treatment_id, options.join('|'), serveMode, note].join('::');
 
             const existing = ticket.items.find((item) => item.signature === signature);
             if (existing) {
@@ -304,7 +294,6 @@ class KitchenService {
                 treatment_name: detail.treatment?.name || 'Item',
                 qty: 1,
                 serve_mode: serveMode,
-                packaging,
                 options,
                 note,
                 status: detail.status || null,
