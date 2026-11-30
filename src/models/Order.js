@@ -101,6 +101,47 @@ const Order = sequelize.define('orders', {
         allowNull: true,
         comment: 'Catatan bebas dari customer untuk keseluruhan pesanan'
     },
+    order_source: {
+        type: DataTypes.ENUM('kasir', 'self_order', 'quick_order'),
+        allowNull: false,
+        defaultValue: 'kasir',
+        comment: 'Asal order: kasir, self_order (scan QR meja), quick_order'
+    },
+    hold_status: {
+        type: DataTypes.ENUM('released', 'awaiting_payment', 'expired'),
+        allowNull: false,
+        defaultValue: 'released',
+        comment: 'awaiting_payment = belum dibayar, jangan tampil di dapur/laporan'
+    },
+    hold_expires_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        comment: 'Batas waktu pembayaran order hold'
+    },
+    order_code: {
+        type: DataTypes.STRING(32),
+        allowNull: true,
+        unique: true,
+        comment: 'Kode pesanan yang dilihat customer'
+    },
+    serve_mode: {
+        type: DataTypes.ENUM('dine-in', 'takeaway'),
+        allowNull: true,
+        comment: 'dine-in = diantar ke patokan, takeaway = ambil di cafe'
+    },
+    landmark: {
+        type: DataTypes.STRING(60),
+        allowNull: true,
+        comment: 'Patokan antar, mis. "Kolam Anak Seluncuran"'
+    },
+    table_qr_token_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        references: { model: 'table_qr_tokens', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+        comment: 'QR meja yang dipakai saat self order'
+    },
     is_notified: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
@@ -149,7 +190,10 @@ const Order = sequelize.define('orders', {
         { fields: ['tenant_id', 'order_type'], name: 'idx_orders_tenant_type' },
         { fields: ['tenant_id', 'created_by'], name: 'idx_orders_tenant_creator' },
         { fields: ['tenant_id', 'shift_id'], name: 'idx_orders_tenant_shift' },
-        { fields: ['tenant_id', 'deletedAt'], name: 'idx_orders_tenant_deleted' }
+        { fields: ['tenant_id', 'deletedAt'], name: 'idx_orders_tenant_deleted' },
+        { fields: ['hold_status', 'hold_expires_at'], name: 'idx_orders_hold_status_expires' },
+        { fields: ['tenant_id', 'order_source'], name: 'idx_orders_tenant_source' },
+        { fields: ['table_qr_token_id'], name: 'idx_orders_table_qr_token' }
     ]
 });
 
@@ -164,6 +208,8 @@ Order.associate = (models) => {
     Order.belongsTo(models.Shift, { foreignKey: 'shift_id', as: 'shift' });
     Order.hasMany(models.ReminderLog, { foreignKey: 'order_id', as: 'reminder_logs', onDelete: 'CASCADE' });
     Order.hasMany(models.PointTransaction, { foreignKey: 'order_id', as: 'point_transactions', onDelete: 'SET NULL' });
+    Order.belongsTo(models.TableQrToken, { foreignKey: 'table_qr_token_id', as: 'table_qr_token' });
+    Order.hasMany(models.OnlinePayment, { foreignKey: 'order_id', as: 'online_payments' });
     
     // Order belongs to tenant
     Order.belongsTo(models.Tenant, { 

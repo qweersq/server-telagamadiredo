@@ -75,6 +75,9 @@ const DailyTask = require('./DailyTask');
 const WorkSchedule = require('./WorkSchedule');
 const WorkScheduleDay = require('./WorkScheduleDay');
 const Holiday = require('./Holiday');
+const TableQrToken = require('./TableQrToken');
+const OnlinePayment = require('./OnlinePayment');
+const OnlineOrderSetting = require('./OnlineOrderSetting');
 
 
 const models = {
@@ -152,6 +155,9 @@ const models = {
     WorkSchedule,
     WorkScheduleDay,
     Holiday,
+    TableQrToken,
+    OnlinePayment,
+    OnlineOrderSetting,
 };
 
 Object.values(models).forEach(model => {
@@ -239,4 +245,7 @@ module.exports = {
     TagSequence,
     TaskTemplate,
     DailyTask,
+    TableQrToken,
+    OnlinePayment,
+    OnlineOrderSetting,
 };

@@ -113,6 +113,9 @@ const TopTenantRoutes = require('./topTenantRoutes');
 const BillingCheckoutRoutes = require('./billingCheckoutRoutes');
 const IapRoutes = require('./iapRoutes');
 const OperationPanelRoutes = require('./operationPanelRoutes');
+const PublicOrderRoutes = require('./publicOrderRoutes');
+const OnlineOrderRoutes = require('./onlineOrderRoutes');
+const OnlineOrderSettingRoutes = require('./onlineOrderSettingRoutes');
 
 router.use('/app-versions', AppVersionRoutes);
 router.use('/iap', IapRoutes);
@@ -124,6 +127,7 @@ router.use('/billing', BillingCheckoutRoutes);
 router.use('/billing', BillingValidationRoutes);
 
 router.use('/cron', CronRoutes);
+router.use('/public-order', PublicOrderRoutes);
 
 router.use(AuthRoutes);
 router.use(InvoiceRoutes);
@@ -178,6 +182,8 @@ router.use(KitchenRoutes);
 router.use(NotificationRoutes);
 router.use(OrderRoutes);
 router.use(OrderRoutesNew);
+router.use('/online-orders', OnlineOrderRoutes);
+router.use('/online-order-settings', OnlineOrderSettingRoutes);
 router.use('/orders/modal', OrderModalRoutes);
 router.use(PaymentRoutes);
 router.use(PhotoRoutes);

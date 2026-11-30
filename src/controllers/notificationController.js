@@ -63,6 +63,13 @@ class NotificationController {
       send('order:created', payload);
     });
 
+    // Draft pesanan online (self-order) — dipakai badge "Pesanan Online" di kasir.
+    const unsubscribeOnline = OrderEventBus.subscribeOnlineOrder((payload) => {
+      if (Number(payload.tenantId) !== tenantId) return;
+      if (!isTenantWide && Number(payload.branchId) !== branchId) return;
+      send('online_order:created', payload);
+    });
+
     const heartbeat = setInterval(() => {
       res.write(': ping\n\n');
     }, HEARTBEAT_MS);
@@ -73,6 +80,7 @@ class NotificationController {
       closed = true;
       clearInterval(heartbeat);
       unsubscribe();
+      unsubscribeOnline();
       try {
         res.end();
       } catch {

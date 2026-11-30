@@ -30,6 +30,19 @@ class OrderEventBus {
   publishOrderCreated(payload) {
     this.emitter.emit('order:created', payload);
   }
+
+  /**
+   * Pesanan online (draft self-order) baru masuk — belum jadi order sungguhan,
+   * tapi kasir perlu tahu supaya bisa menagih / menandai lunas.
+   */
+  subscribeOnlineOrder(listener) {
+    this.emitter.on('online-order:created', listener);
+    return () => this.emitter.off('online-order:created', listener);
+  }
+
+  publishOnlineOrderCreated(payload) {
+    this.emitter.emit('online-order:created', payload);
+  }
 }
 
 module.exports = new OrderEventBus();
