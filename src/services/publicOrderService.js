@@ -374,7 +374,11 @@ class PublicOrderService {
             if (!treatmentId) throw new Error('Item pesanan tidak valid');
             // catatan per item (mis. "pedas level 3") ikut ke dapur
             const note = String(item?.note ?? '').trim().slice(0, NOTE_MAX_LENGTH) || null;
-            return { treatment_id: treatmentId, quantity, note };
+            // penyajian per item: 'dine-in' (makan di tempat) | 'takeaway' (dibungkus)
+            const serveMode = item?.serve_mode === 'takeaway' || item?.serve_mode === 'dine-in'
+                ? item.serve_mode
+                : null;
+            return { treatment_id: treatmentId, quantity, note, serve_mode: serveMode };
         });
 
         const treatmentIds = [...new Set(normalized.map((item) => item.treatment_id))];
@@ -425,6 +429,7 @@ class PublicOrderService {
                 price: toNumber(treatment.price),
                 quantity: item.quantity,
                 note: item.note,
+                serve_mode: item.serve_mode,
                 type_service: treatment.type_service || null,
                 production_branch_id: OrderService.resolveProductionBranchId(treatment, branch, branch.id),
             };
@@ -627,6 +632,7 @@ class PublicOrderService {
                 price: line.price,
                 quantity: line.quantity,
                 note: line.note || null,
+                serve_mode: line.serve_mode || null,
                 total: line.price * line.quantity,
             })),
         };
@@ -797,12 +803,20 @@ class PublicOrderService {
         if (!lines.length) throw new Error('Keranjang pesanan kosong');
 
         // Penyajian per item: 'dine-in' = makan di tempat, 'takeaway' = dibungkus.
-        // Draft lama belum punya nilai ini → ikut cara ambil supaya tetap wajar.
-        const packagingMode = cart.packaging === 'dibungkus'
+        // Item tanpa pilihan (draft lama) ikut penyajian draft, lalu cara ambil.
+        const fallbackMode = cart.packaging === 'dibungkus'
             ? 'takeaway'
             : cart.packaging === 'makan-di-tempat'
                 ? 'dine-in'
                 : (draft.serve_mode || 'dine-in');
+        const modeForLine = (line) => (
+            line?.serve_mode === 'takeaway' || line?.serve_mode === 'dine-in'
+                ? line.serve_mode
+                : fallbackMode
+        );
+        const distinctModes = [...new Set(lines.map(modeForLine))];
+        // 'mixed' = dalam satu pesanan ada yang dine-in dan ada yang dibungkus
+        const orderType = distinctModes.length > 1 ? 'mixed' : distinctModes[0];
 
         const incomeMethod = String(method || (draft.method === 'CASHIER' ? 'cash' : 'qris')).toLowerCase();
 
@@ -847,7 +861,7 @@ class PublicOrderService {
                     tenant_id: draft.tenant_id,
                     entry_date: entryDate,
                     quantity: toNumber(cart.quantity) || lines.reduce((total, line) => total + toNumber(line.quantity), 0),
-                    order_type: packagingMode,
+                    order_type: orderType,
                     serve_mode: draft.serve_mode || 'dine-in',
                     table_number: draft.table_number || null,
                     customer_note: draft.customer_note || null,
@@ -862,6 +876,7 @@ class PublicOrderService {
                 const unitRows = [];
                 lines.forEach((line) => {
                     const quantity = Math.max(1, toNumber(line.quantity));
+                    const lineMode = modeForLine(line);
                     for (let index = 0; index < quantity; index += 1) {
                         unitRows.push({
                             order_id: order.id,
@@ -870,7 +885,7 @@ class PublicOrderService {
                             base_price: toNumber(line.price),
                             final_price: toNumber(line.price),
                             status: 'antrian',
-                            serve_mode: packagingMode,
+                            serve_mode: lineMode,
                             production_branch_id: line.production_branch_id || branch.id,
                             description: line.note ? String(line.note).slice(0, 255) : null,
                         });
@@ -1196,6 +1211,7 @@ class PublicOrderService {
                         price,
                         quantity,
                         note: line.note || null,
+                        serve_mode: line.serve_mode || null,
                         // cart_json tidak menyimpan subtotal, jadi hitung ulang dari price × qty.
                         subtotal: toNumber(line.subtotal) || price * quantity,
                     };
