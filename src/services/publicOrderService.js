@@ -83,6 +83,36 @@ const allocateOrderCode = async () => {
 const merchantRefFor = (orderCode) => `ORD-${orderCode}`;
 
 /**
+ * Self order memakai nomor WhatsApp yang sama antar pesanan, sedangkan tabel
+ * `customers` punya unique (tenant_id, phone). Tanpa pemakaian ulang, callback
+ * kedua gagal dengan "Validation error" (duplicate entry 1062).
+ */
+const resolveOnlineOrderCustomer = async (draft, branch, transaction) => {
+    const name = draft.customer_name || 'Pelanggan QR';
+    const phone = draft.customer_phone ? String(draft.customer_phone).trim() : null;
+
+    if (phone) {
+        const existing = await Customer.unscoped().findOne({
+            where: { tenant_id: draft.tenant_id, phone },
+            transaction,
+        });
+        if (existing) {
+            if (existing.deletedAt) await existing.restore({ transaction });
+            await existing.update({ name, branch_id: branch.id }, { transaction });
+            return existing;
+        }
+    }
+
+    return Customer.create({
+        name,
+        phone,
+        email: null,
+        tenant_id: draft.tenant_id,
+        branch_id: branch.id,
+    }, { transaction });
+};
+
+/**
  * Item untuk Tripay: baris dengan menu sama tapi catatan beda digabung,
  * supaya `sku` tetap unik dan total tetap sama dengan subtotal.
  */
@@ -848,13 +878,7 @@ class PublicOrderService {
                     return { order: null, payment: null, alreadyPaid: true };
                 }
 
-                const customer = await Customer.create({
-                    name: draft.customer_name || 'Pelanggan QR',
-                    phone: draft.customer_phone || null,
-                    email: null,
-                    tenant_id: draft.tenant_id,
-                    branch_id: branch.id,
-                }, { transaction });
+                const customer = await resolveOnlineOrderCustomer(draft, branch, transaction);
 
                 const order = await Order.create({
                     customer_id: customer.id,
@@ -966,12 +990,18 @@ class PublicOrderService {
                 return { order, payment, orderDetails, alreadyPaid: false, customer };
             });
         } catch (error) {
+            // "Validation error" dari Sequelize tidak menyebut kolomnya, jadi
+            // detail duplicate/constraint disimpan agar bisa direkonsiliasi.
+            const detail = error.errors?.map((item) => item.path || item.message).filter(Boolean).join(', ')
+                || error.parent?.sqlMessage
+                || error.parent?.detail
+                || '';
             // Simpan jejak supaya admin bisa rekonsiliasi manual bila order gagal dibuat.
             await OnlinePayment.update(
-                { raw_response: JSON.stringify({ release_error: error.message, raw: rawPayload }) },
+                { raw_response: JSON.stringify({ release_error: error.message, detail, raw: rawPayload }) },
                 { where: { id: draft.id } }
             ).catch(() => {});
-            throw new Error(`Gagal membuat order dari pembayaran online: ${error.message}`);
+            throw new Error(`Gagal membuat order dari pembayaran online: ${error.message}${detail ? ` (${detail})` : ''}`);
         }
 
         if (result.alreadyPaid || !result.order) {
