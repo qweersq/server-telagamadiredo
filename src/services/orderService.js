@@ -22,6 +22,8 @@ const moment = require('moment');
 require('moment-timezone');
 
 const CUSTOMER_UMUM_NAME = 'Pelanggan Umum';
+// Nama pemesan default dari Quick Order (detail kunjungan cafe/mixed).
+const DEFAULT_GUEST_NAME = 'Tanpa Nama';
 
 // Kategori F&B — hanya boleh dijual di cabang mode 'cafe' / 'mixed'.
 const PRODUCT_SERVICE_TYPES = ['Makanan', 'Minuman', 'Snack', 'Souvenir', 'Lainnya'];
@@ -104,15 +106,33 @@ class OrderService {
       this.normalizeServeMode(raw, orderProductDetails);
       this.validateCreateInputs(raw, paymentData, orderProductDetails, { needsGuestData });
 
-      // Walk-in cafe: kasir cukup menulis nama tamu, customer dibuat otomatis
+      // Walk-in cafe: kasir cukup menulis nama tamu, customer dibuat otomatis.
+      // Nama default "Tanpa Nama" (dari Quick Order) dipakai berulang, jadi pakai
+      // ulang customer yang sudah ada supaya tabel customers tidak penuh duplikat.
       if (!raw.customer_id && raw.customer_name) {
-        const newCustomer = await Customer.create({
-          name: raw.customer_name,
-          tenant_id: raw.tenant_id,
-          branch_id: raw.branch_id,
-        }, { transaction });
-        raw.customer_id = newCustomer.id;
-        console.log(`✅ Walk-in customer dibuat: ${newCustomer.id} (${raw.customer_name})`);
+        const isDefaultGuestName = raw.customer_name === DEFAULT_GUEST_NAME;
+        const existingCustomer = isDefaultGuestName
+          ? await Customer.findOne({
+              where: {
+                name: raw.customer_name,
+                tenant_id: raw.tenant_id,
+                branch_id: raw.branch_id,
+              },
+              transaction,
+            })
+          : null;
+
+        if (existingCustomer) {
+          raw.customer_id = existingCustomer.id;
+        } else {
+          const newCustomer = await Customer.create({
+            name: raw.customer_name,
+            tenant_id: raw.tenant_id,
+            branch_id: raw.branch_id,
+          }, { transaction });
+          raw.customer_id = newCustomer.id;
+          console.log(`✅ Walk-in customer dibuat: ${newCustomer.id} (${raw.customer_name})`);
+        }
       }
 
       const newPayment = await this.processPayment(paymentData, raw, transaction);
