@@ -19,6 +19,7 @@ const StockService = require('./stockService');
 
 const { sequelize, Customer, Branch } = require('../models');
 const moment = require('moment');
+require('moment-timezone');
 
 const CUSTOMER_UMUM_NAME = 'Pelanggan Umum';
 
@@ -687,8 +688,11 @@ class OrderService {
         throw new Error('tenant_id is required but not provided in raw data');
       }
 
-      if (raw.entry_date) raw.entry_date = moment(raw.entry_date).format('YYYY-MM-DD');
-      if (paymentData.date) paymentData.date = moment(paymentData.date).format('YYYY-MM-DD');
+      // Tanggal bisnis selalu dibaca dalam WIB. Kalau klien mengirim ISO lengkap
+      // (mis. 2026-12-13T06:04:05+07:00), `moment()` di server UTC akan
+      // memformatnya jadi '2026-12-12'. `tz('Asia/Jakarta')` menjaga tanggal lokal.
+      if (raw.entry_date) raw.entry_date = moment(raw.entry_date).tz('Asia/Jakarta').format('YYYY-MM-DD');
+      if (paymentData.date) paymentData.date = moment(paymentData.date).tz('Asia/Jakarta').format('YYYY-MM-DD');
       paymentData.code = GenerateInvoiceHelper.generateOrderCode(raw.customer_id, raw.entry_date);
       if (paymentData.id) delete paymentData.id;
 

@@ -12,6 +12,7 @@
  */
 const crypto = require('crypto');
 const moment = require('moment');
+require('moment-timezone');
 const { Op } = require('sequelize');
 
 const { sequelize, TableQrToken, Branch, Treatment, ProductCategory, Customer, Order, OrderDetail, OnlinePayment, Payment, FinanceAccount, TreatmentStock } = require('../models');
@@ -59,6 +60,10 @@ const toNumber = (value) => {
 };
 
 const nowSql = () => moment().format('YYYY-MM-DD HH:mm:ss');
+// Tanggal bisnis (basis `orders.entry_date`) — WAJIB WIB, bukan UTC.
+// Server berjalan di UTC: `moment().format('YYYY-MM-DD')` untuk order jam
+// 00:00–06:59 WIB menghasilkan tanggal kemarin.
+const businessDate = () => moment().tz('Asia/Jakarta').format('YYYY-MM-DD');
 
 const buildOrderCode = () => {
     const prefix = process.env.FORMAT_CODE || 'NOTA';
@@ -351,7 +356,7 @@ class PublicOrderService {
         if (!ids.length || !branch?.id) return map;
 
         const fromDate = BEST_SELLER_DAYS > 0
-            ? moment().subtract(BEST_SELLER_DAYS, 'days').format('YYYY-MM-DD 00:00:00')
+            ? moment().tz('Asia/Jakarta').subtract(BEST_SELLER_DAYS, 'days').format('YYYY-MM-DD')
             : null;
 
         const [rows] = await sequelize.query(
@@ -857,7 +862,7 @@ class PublicOrderService {
         const isCashPayment = incomeMethod === 'cash';
         const feeCustomer = isCashPayment ? 0 : toNumber(draft.fee_customer);
         const amount = isCashPayment ? subtotal : toNumber(draft.amount);
-        const entryDate = moment().format('YYYY-MM-DD');
+        const entryDate = businessDate();
 
         // Semua uang masuk self-order harus ikut shift yang sedang aktif supaya
         // muncul di Ringkasan Shift (kasir & QRIS).
