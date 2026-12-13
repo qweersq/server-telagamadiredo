@@ -50,9 +50,13 @@ class OperationalRepository {
            AND o.deletedAt IS NULL 
            ${branchCondition}) as total_customers,
           
+          -- ⚠️ createdAt bertipe DATETIME (tersimpan UTC), sedangkan :endDate hanya
+          --    'YYYY-MM-DD' (= 00:00:00). Pakai BETWEEN membuat seluruh hari terakhir
+          --    hilang. Karena itu pakai rentang setengah-terbuka < endDate + 1 hari.
           (SELECT COUNT(*) FROM customers c 
            WHERE c.tenant_id = :tenant_id 
-           AND c.createdAt BETWEEN :startDate AND :endDate 
+           AND c.createdAt >= :startDate
+           AND c.createdAt < DATE_ADD(:endDate, INTERVAL 1 DAY)
            AND c.deletedAt IS NULL 
            ${branch_id ? 'AND c.branch_id = :branch_id' : ''}) as total_new_customers,
           
@@ -80,12 +84,16 @@ class OperationalRepository {
            AND od.item_id IS NOT NULL 
            ${branchCondition}) as total_items,
           
+          -- ⚠️ Membership wajib ikut filter cabang, kalau tidak detail satu outlet
+          --    menampilkan membership seluruh tenant.
           (SELECT COUNT(*) FROM customer_memberships cm
            INNER JOIN memberships m ON cm.membership_id = m.id
            WHERE m.tenant_id = :tenant_id
-           AND cm.createdAt BETWEEN :startDate AND :endDate
+           AND cm.createdAt >= :startDate
+           AND cm.createdAt < DATE_ADD(:endDate, INTERVAL 1 DAY)
            AND cm.deletedAt IS NULL
-           AND m.deletedAt IS NULL) as total_memberships,
+           AND m.deletedAt IS NULL
+           ${branch_id ? 'AND cm.branch_id = :branch_id' : ''}) as total_memberships,
 
           (SELECT COALESCE(SUM(p.final_price), 0) FROM orders o
            LEFT JOIN payments p ON o.payment_id = p.id
@@ -514,7 +522,10 @@ class OperationalRepository {
         FROM customer_memberships cm
         INNER JOIN memberships m ON cm.membership_id = m.id
         WHERE m.tenant_id = :tenant_id
-        AND cm.start_date BETWEEN :startDate AND :endDate
+        -- start_date bertipe DATETIME: BETWEEN dengan :endDate (00:00:00) memotong
+        -- seluruh hari terakhir, jadi pakai rentang setengah-terbuka.
+        AND cm.start_date >= :startDate
+        AND cm.start_date < DATE_ADD(:endDate, INTERVAL 1 DAY)
         AND cm.deletedAt IS NULL
         AND m.deletedAt IS NULL
         ${branchCondition}

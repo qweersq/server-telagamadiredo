@@ -1428,7 +1428,10 @@ class FinanceRepository {
                 INNER JOIN memberships m ON cm.membership_id = m.id
                 LEFT JOIN payments p ON cm.payment_id = p.id
                 WHERE m.tenant_id = :tenant_id
-                AND cm.start_date BETWEEN :startDate AND :endDate
+                -- start_date DATETIME → jangan BETWEEN dengan :endDate (00:00:00),
+                -- hari terakhir periode akan hilang.
+                AND cm.start_date >= :startDate
+                AND cm.start_date < DATE_ADD(:endDate, INTERVAL 1 DAY)
                 AND cm.deletedAt IS NULL
                 AND m.deletedAt IS NULL
                 ${branchCondition}
