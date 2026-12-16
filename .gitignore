@@ -45,5 +45,4 @@ backup-scripts/*.sql.zst
 *.sql.xz
 *.sql.zst
 
-# One-off DB dumps
-*.sql.gz
+
