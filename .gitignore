@@ -38,3 +38,12 @@ temp
 # One-off debug scripts containing credentials
 test-biznet.js
 update-photo-urls.js
+
+# Backup archives
+backup-scripts/*.sql.xz
+backup-scripts/*.sql.zst
+*.sql.xz
+*.sql.zst
+
+# One-off DB dumps
+*.sql.gz

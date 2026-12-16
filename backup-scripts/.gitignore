@@ -1,0 +1,11 @@
+# Ignore environment file with credentials
+.env.backup
+
+# Ignore any backup files that might be here temporarily
+*.sql
+*.sql.gz
+*.sql.gz.enc
+
+# Ignore log files
+*.log
+
