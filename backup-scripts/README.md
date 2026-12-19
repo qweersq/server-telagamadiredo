@@ -1,113 +1,80 @@
-# 🗄️ Database Backup Scripts (Telagamadiredo)
+# 🗄️ Database Backup Scripts (Cloudflare R2)
 
-Backup database Telagamadiredo ke GitHub dalam dua jadwal:
-- **Hourly** — setiap jam (menit ke-30), branch `hourly`
-- **Daily** — setiap hari jam 00:00, branch `main`
+Backup database ke **Cloudflare R2** (bucket privat `notasepatu-db-backup`) dalam dua jadwal:
+- **Hourly** — setiap jam (menit ke-0), prefix `hourly/<app>/`
+- **Daily** — setiap hari jam 03:00, prefix `daily/<app>/`
 
-## Alur kerja (satu sumber logika)
+Satu bucket dipakai bersama untuk 3 aplikasi, dipisah lewat prefix:
+
+```
+hourly/notasepatu/2026-12-19_1400-notasepatu_new.sql.xz
+hourly/notagadget/2026-12-19_1400-notagadget.sql.xz
+hourly/telaga/2026-12-19_1400-telagamadiredo.sql.xz
+daily/notasepatu/...
+```
+
+## Alur kerja
 
 1. `mysqldump` database ke file `.sql`
 2. **Validasi**: file tidak kosong, ada footer `-- Dump completed`, ada `CREATE TABLE`
 3. XZ (-6, multi-thread) + validasi `xz -t`
-4. **Upload ke GitHub**: dibuat sebagai 1 commit orphan lalu `git push --force` ke branch tujuan
-   → history branch selalu hanya berisi 1 commit / 1 file terbaru (tidak menumpuk di GitHub)
+4. **Upload ke R2** lewat `push-to-r2.js` → key `<tier>/<app>/<YYYY-MM-DD_HHmm>-<file>`
+   + verifikasi `headObject` (ukuran harus sama)
 5. Setelah upload **berhasil**, file backup lama di lokal dihapus dan diganti file terbaru
    (jika upload gagal, backup lama tetap dipertahankan)
 
+**Retensi** diurus Object Lifecycle Rule bucket (bukan oleh script):
+- prefix `hourly/` → hapus setelah **2 hari**
+- prefix `daily/` → hapus setelah **14 hari**
+
 ## 📋 Setup
 
-### 1. SSH key untuk GitHub (user `notasepatu`)
+### 1. `.env.backup`
 
 ```bash
-ssh -T git@github.com   # harus: Hi <username>! You've successfully authenticated
-```
-
-### 2. Konfigurasi `.env.backup`
-
-```bash
-cd ~/apps/server-telagamadiredo/backup-scripts
+cd /home/notaapps/server-notasepatu/backup-scripts
 cp .env.backup.sample .env.backup
 chmod 600 .env.backup
-nano .env.backup    # isi DB_PASSWORD, BACKUP_BASE_DIR, GITHUB_REPO_URL
+nano .env.backup   # isi DB_PASSWORD + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY
 ```
 
-### 3. Test manual
+Variabel wajib: `BACKUP_APP_NAME`, `DB_*`, `BACKUP_BASE_DIR`, `R2_ENDPOINT`, `R2_BUCKET`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+
+### 2. Test manual
 
 ```bash
-cd ~/apps/server-telagamadiredo/backup-scripts
 bash hourly-backup.sh
 bash daily-backup.sh
+
+# uji upload tanpa menyentuh DB (dengan file dummy)
+node push-to-r2.js /tmp/dummy.sql.xz hourly notasepatu
+node push-to-r2.js /tmp/dummy.sql.xz hourly notasepatu --dry-run
 ```
 
-### 4. Setup cron (jalankan sebagai user `notasepatu`)
-
-```bash
-crontab -e
-```
-
-Tambahkan:
+### 3. Cron (user `notaapps`)
 
 ```cron
-# Backup database telagamadiredo hourly — menit ke-30 setiap jam
-30 * * * * cd /home/notasepatu/apps/server-telagamadiredo && bash backup-scripts/hourly-backup.sh >> /home/notasepatu/logs/backup-telaga-hourly.log 2>&1
-
-# Backup database telagamadiredo daily — jam 00:00
-0 0 * * * cd /home/notasepatu/apps/server-telagamadiredo && bash backup-scripts/daily-backup.sh >> /home/notasepatu/logs/backup-telaga-daily.log 2>&1
+0 * * * * /home/notaapps/server-notasepatu/backup-scripts/hourly-backup.sh >> ~/logs/db-backup-hourly.log 2>&1
+0 3 * * * /home/notaapps/server-notasepatu/backup-scripts/daily-backup.sh >> ~/logs/db-backup-daily.log 2>&1
 ```
 
-> **Catatan menit ke-30:** dipilih supaya tidak bertabrakan dengan backup NotaSepatu
-> (hourly menit ke-15, berjalan ~5–6 menit karena DB ~500 MB). DB Telagamadiredo kecil
-> (±1 detik), jadi tidak berat.
->
-> **Catatan timezone:** cron memakai timezone server. Di VM ini timezone sudah `Asia/Jakarta`,
-> jadi `0 0 * * *` = 00:00 WIB.
+> **Penting:** script harus executable (`chmod +x *.sh`). Cron tidak me-load nvm — kalau
+> butuh node v22, set `NODE_BIN=/home/notaapps/.nvm/versions/node/v22.19.0/bin/node`
+> di `.env.backup`.
 
-## 📂 File
+## 🔒 Keamanan
 
-```
-backup-scripts/
-├── .env.backup          # Kredensial (JANGAN commit, ada di .gitignore)
-├── .env.backup.sample   # contoh konfigurasi
-├── backup-common.sh     # load env + helper log
-├── backup-db.sh         # dump + validasi
-├── push-to-github.sh    # upload 1 file (force push, history 1 commit)
-├── hourly-backup.sh     # orkestrasi backup per jam
-└── daily-backup.sh      # orkestrasi backup harian
-```
+- Bucket **privat**: Custom Domain & Public Development URL **jangan** diaktifkan.
+- Dump berisi data pelanggan (password, telepon, alamat) — jangan pernah upload ke repo publik/GitHub.
+- `.env.backup` tidak di-commit (lihat `.gitignore`).
 
-Lokal (di VM):
+## 🆘 Troubleshooting
 
-```
-/home/notasepatu/backups/telagamadiredo/
-├── hourly/telagamadiredo.sql.xz   # hanya file terbaru
-└── daily/telagamadiredo.sql.xz    # hanya file terbaru
-```
-
-GitHub: `git@github.com:qweersq/backup-db-telagamadiredo.git`
-- branch `hourly` → `hourly/telagamadiredo.sql.xz`
-- branch `main` → `daily/telagamadiredo.sql.xz`
-
-## ♻️ Restore dari GitHub
-
-```bash
-git clone --branch main --depth 1 git@github.com:qweersq/backup-db-telagamadiredo.git restore
-cd restore
-xz -d -c daily/telagamadiredo.sql.xz | mysql -u notasepatu -p telagamadiredo
-```
-
-Untuk backup hourly, ganti `--branch main` menjadi `--branch hourly` dan ambil
-`hourly/telagamadiredo.sql.xz`.
-
-## 🔧 Troubleshooting
-
-- **Upload gagal** → cek `ssh -T git@github.com` dan log
-  (`tail -f ~/logs/backup-telaga-hourly.log`). Backup lama tetap aman di lokal.
-- **Dump tidak lengkap** → script berhenti sebelum upload; cek pesan error di log.
-- **Dua backup bersamaan** → dilindungi `flock`, run berikutnya otomatis dilewati.
-- **mysqldump error 1577 / 1558** → jangan pakai `--events` / `--routines` (script ini tidak memakainya).
-
-## 🚨 Catatan
-
-1. **Repo backup WAJIB private** (dump berisi data pelanggan).
-2. **JANGAN commit `.env.backup`**.
-3. Test restore minimal 1x per bulan.
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `Permission denied` | script belum executable | `chmod +x *.sh` |
+| `xx belum diisi di .env.backup` | variabel belum ada | lengkapi `.env.backup` |
+| `aws-sdk tidak ditemukan` | dependency belum ada | `npm i aws-sdk` di root project |
+| `node tidak ditemukan di PATH` | cron PATH minim | set `NODE_BIN` di `.env.backup` |
+| Upload gagal | kredensial R2 salah | cek `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` |

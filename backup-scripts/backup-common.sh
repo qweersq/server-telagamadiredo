@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Konfigurasi & helper bersama untuk script backup Telagamadiredo.
+# Konfigurasi & helper bersama untuk script backup database (upload ke Cloudflare R2).
 set -euo pipefail
 
 BACKUP_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,16 +45,18 @@ unset __line __key __val
 : "${DB_USER:?DB_USER belum diisi di .env.backup}"
 : "${DB_PASSWORD:?DB_PASSWORD belum diisi di .env.backup}"
 : "${BACKUP_BASE_DIR:?BACKUP_BASE_DIR belum diisi di .env.backup}"
-: "${GITHUB_REPO_URL:?GITHUB_REPO_URL belum diisi di .env.backup}"
+: "${BACKUP_APP_NAME:?BACKUP_APP_NAME belum diisi di .env.backup (notasepatu|notagadget|telaga)}"
+: "${R2_ENDPOINT:?R2_ENDPOINT belum diisi di .env.backup}"
+: "${R2_BUCKET:?R2_BUCKET belum diisi di .env.backup}"
+: "${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID belum diisi di .env.backup}"
+: "${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY belum diisi di .env.backup}"
 
-GITHUB_HOURLY_BRANCH="${GITHUB_HOURLY_BRANCH:-hourly}"
-GITHUB_DAILY_BRANCH="${GITHUB_DAILY_BRANCH:-main}"
-GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-Telagamadiredo Backup}"
-GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-backup@telagamadiredo.id}"
-
-# Jangan pernah menunggu input interaktif (penting saat dijalankan dari cron)
-export GIT_TERMINAL_PROMPT=0
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new}"
+# Node dipakai untuk upload ke R2 (push-to-r2.js)
+NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
+if [ -z "$NODE_BIN" ]; then
+  echo "❌ node tidak ditemukan di PATH. Set NODE_BIN=/path/ke/node di .env.backup" >&2
+  exit 1
+fi
 
 log() {
   printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"

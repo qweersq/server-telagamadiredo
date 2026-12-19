@@ -2,8 +2,10 @@
 # Backup per jam:
 #   1. dump database + validasi
 #   2. kompres xz (rasio tinggi) + validasi
-#   3. upload ke GitHub (force push, 1 commit / 1 file)
+#   3. upload ke Cloudflare R2 (key: hourly/<app>/<timestamp>-<file>)
 #   4. setelah upload berhasil -> hapus backup lama di lokal (tidak menumpuk)
+#
+# Retensi di R2 diurus Object Lifecycle Rule bucket: hourly/ -> 2 hari.
 set -euo pipefail
 
 BACKUP_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,8 +15,6 @@ BACKUP_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v xz >/dev/null 2>&1 || { log "❌ xz tidak terinstall (apt install xz-utils)"; exit 1; }
 
 WORK_DIR="$BACKUP_BASE_DIR/hourly"
-BRANCH="$GITHUB_HOURLY_BRANCH"
-DEST_PATH="hourly/${DB_NAME}.sql.xz"
 LOCAL_FILE="$WORK_DIR/${DB_NAME}.sql.xz"
 
 mkdir -p "$WORK_DIR"
@@ -44,10 +44,8 @@ fi
 
 log "Ukuran arsip: $(du -h "$ARC" | cut -f1)"
 
-if ! bash "$BACKUP_SCRIPT_DIR/push-to-github.sh" \
-      "$ARC" "$BRANCH" "$DEST_PATH" \
-      "backup hourly: $(date '+%Y-%m-%d %H:%M')"; then
-  log "❌ Upload hourly ke GitHub gagal. Backup lama dipertahankan."
+if ! "$NODE_BIN" "$BACKUP_SCRIPT_DIR/push-to-r2.js" "$ARC" hourly "$BACKUP_APP_NAME"; then
+  log "❌ Upload hourly ke R2 gagal. Backup lama dipertahankan."
   exit 1
 fi
 
