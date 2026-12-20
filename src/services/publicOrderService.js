@@ -65,6 +65,16 @@ const nowSql = () => moment().format('YYYY-MM-DD HH:mm:ss');
 // 00:00–06:59 WIB menghasilkan tanggal kemarin.
 const businessDate = () => moment().tz('Asia/Jakarta').format('YYYY-MM-DD');
 
+// Folder hasil upload foto lokasi antar (`POST /public-order/upload-location`).
+const LOCATION_PHOTO_PREFIX = 'public/images/locations/';
+const sanitizeLocationPhoto = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    // Hanya terima path hasil upload kita sendiri, bukan URL/path dari luar.
+    if (!raw.startsWith(LOCATION_PHOTO_PREFIX) || raw.includes('..')) return null;
+    return raw.slice(0, 255);
+};
+
 const buildOrderCode = () => {
     const prefix = process.env.FORMAT_CODE || 'NOTA';
     const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
@@ -508,7 +518,7 @@ class PublicOrderService {
      * `method`: 'QRIS' (default) atau 'CASHIER'.
      */
     static async createPublicOrder(payload = {}) {
-        const { token, customer = {}, items, serve_mode, landmark, packaging, note, method } = payload;
+        const { token, customer = {}, items, serve_mode, landmark, landmark_photo: landmarkPhoto, packaging, note, method } = payload;
 
         const tableToken = await this.resolveTableToken(token);
         const branch = tableToken.branch;
@@ -520,6 +530,8 @@ class PublicOrderService {
         const serveMode = serve_mode === 'takeaway' ? 'takeaway' : 'dine-in';
         const landmarkValue = serveMode === 'dine-in' ? (String(landmark || '').trim() || null) : null;
         if (serveMode === 'dine-in' && !landmarkValue) throw new Error('Patokan / lokasi antar wajib dipilih');
+        // Foto lokasi antar opsional, hanya masuk akal untuk pesanan diantar.
+        const landmarkPhotoValue = serveMode === 'dine-in' ? sanitizeLocationPhoto(landmarkPhoto) : null;
 
         // Penyajian per item (bungkus / makan di tempat). Disimpan apa adanya di
         // `cart_json`, lalu dipetakan ke `order_details.serve_mode` saat order dibuat.
@@ -555,6 +567,7 @@ class PublicOrderService {
             customer_note: note ? String(note).slice(0, 255) : null,
             serve_mode: serveMode,
             landmark: landmarkValue,
+            landmark_photo: landmarkPhotoValue,
             table_number: tableToken.table_number || null,
             // `packaging` belum punya kolom sendiri; disimpan bersama keranjang.
             // Nilai: 'dibungkus' | 'makan-di-tempat'.
@@ -574,6 +587,7 @@ class PublicOrderService {
                 customerName,
                 serveMode,
                 landmark: landmarkValue,
+                landmarkPhoto: landmarkPhotoValue,
                 createdAt: new Date().toISOString(),
             });
         } catch (error) {
@@ -638,6 +652,7 @@ class PublicOrderService {
             expires_at: draft.expires_at,
             serve_mode: draft.serve_mode,
             landmark: draft.landmark,
+            landmark_photo: draft.landmark_photo,
             // 'makan-di-tempat' | 'dibungkus'
             packaging: cart.packaging || 'makan-di-tempat',
             customer_name: draft.customer_name,
@@ -896,6 +911,7 @@ class PublicOrderService {
                     table_number: draft.table_number || null,
                     customer_note: draft.customer_note || null,
                     landmark: draft.landmark || null,
+                    landmark_photo: draft.landmark_photo || null,
                     order_source: 'self_order',
                     hold_status: 'released',
                     shift_id: activeShiftId,
@@ -1229,6 +1245,7 @@ class PublicOrderService {
                 customer_note: draft.customer_note,
                 serve_mode: draft.serve_mode,
                 landmark: draft.landmark,
+                landmark_photo: draft.landmark_photo,
                 packaging: cart.packaging || 'makan-di-tempat',
                 table_number: draft.table_number,
                 branch_id: draft.branch_id,

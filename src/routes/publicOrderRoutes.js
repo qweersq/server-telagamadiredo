@@ -1,6 +1,9 @@
 const express = require('express');
+const path = require('path');
 const router = express.Router();
 const PublicOrderController = require('../controllers/publicOrderController');
+const ResponseHelper = require('../helpers/responseHelper');
+const { PhotoUploaderMiddleware } = require('../middlewares');
 
 /**
  * Rate limiter sederhana per IP (in-memory) — cukup untuk endpoint publik
@@ -50,6 +53,34 @@ router.get('/menu', rateLimit({ max: 120 }), PublicOrderController.getMenu);
  * @access  Public
  */
 router.get('/menu/:token', rateLimit({ max: 120 }), PublicOrderController.getMenu);
+
+/**
+ * @route   POST /public-order/upload-location
+ * @desc    Upload foto lokasi antar dari customer (tanpa login)
+ * @access  Public
+ */
+const locationUpload = PhotoUploaderMiddleware.configureUpload({
+    pathFolder: path.join('./public/images', 'locations'),
+});
+
+router.post('/upload-location', rateLimit({ max: 20 }), (req, res) => {
+    locationUpload.single('photo')(req, res, (error) => {
+        if (error) {
+            const message = error.code === 'LIMIT_FILE_SIZE'
+                ? 'Ukuran foto maksimal 10MB'
+                : error.message || 'Upload foto gagal';
+            return res.status(400).json(ResponseHelper.errorResponse(message, 400));
+        }
+
+        if (!req.file) {
+            return res.status(400).json(ResponseHelper.errorResponse('Foto belum dipilih', 400));
+        }
+
+        // Path relatif dari root server, mis. public/images/locations/Desember-2026/xxx.jpg
+        const relativePath = req.file.path.replace(/\\/g, '/').replace(/^\.\//, '');
+        return res.status(201).json(ResponseHelper.successResponse({ url_photo: relativePath }));
+    });
+});
 
 /**
  * @route   POST /public-order/orders

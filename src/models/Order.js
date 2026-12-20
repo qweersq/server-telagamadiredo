@@ -134,6 +134,11 @@ const Order = sequelize.define('orders', {
         allowNull: true,
         comment: 'Patokan antar, mis. "Kolam Anak Seluncuran"'
     },
+    landmark_photo: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+        comment: 'Path foto lokasi antar dari customer (opsional)'
+    },
     table_qr_token_id: {
         type: DataTypes.INTEGER,
         allowNull: true,

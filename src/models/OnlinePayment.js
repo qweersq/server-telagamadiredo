@@ -65,6 +65,10 @@ const OnlinePayment = sequelize.define('online_payments', {
         type: DataTypes.STRING(60),
         allowNull: true,
     },
+    landmark_photo: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+    },
     table_number: {
         type: DataTypes.STRING(20),
         allowNull: true,
