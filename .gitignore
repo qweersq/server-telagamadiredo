@@ -46,3 +46,6 @@ backup-scripts/*.sql.zst
 *.sql.zst
 
 
+
+# Firebase service account (jangan di-commit)
+firebase-service-account.json

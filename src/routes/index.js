@@ -109,6 +109,7 @@ const InactiveTenantsTripayRoutes = require('./inactiveTenantsTripayRoutes');
 const BillingValidationRoutes = require('./billingValidationRoutes');
 const TestEmailRoutes = require('./testEmailRoutes');
 const AppVersionRoutes = require('./appVersionRoutes');
+const DeviceTokenRoutes = require('./deviceTokenRoutes');
 const TopTenantRoutes = require('./topTenantRoutes');
 const BillingCheckoutRoutes = require('./billingCheckoutRoutes');
 const IapRoutes = require('./iapRoutes');
@@ -118,6 +119,7 @@ const OnlineOrderRoutes = require('./onlineOrderRoutes');
 const OnlineOrderSettingRoutes = require('./onlineOrderSettingRoutes');
 
 router.use('/app-versions', AppVersionRoutes);
+router.use('/device-tokens', DeviceTokenRoutes);
 router.use('/iap', IapRoutes);
 router.use('/test-email', TestEmailRoutes);
 router.use('/tripay', TripayCallbackRoutes);

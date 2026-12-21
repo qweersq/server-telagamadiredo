@@ -68,6 +68,7 @@ const CampaignCustomer = require('./CampaignCustomer');
 const Feedback = require('./Feedback');
 const BugReport = require('./BugReport');
 const AppVersion = require('./AppVersion');
+const DeviceToken = require('./DeviceToken');
 const RefreshToken = require('./RefreshToken');
 const TagSequence = require('./TagSequence');
 const TaskTemplate = require('./TaskTemplate');
@@ -148,6 +149,7 @@ const models = {
     Feedback,
     BugReport,
     AppVersion,
+    DeviceToken,
     RefreshToken,
     TagSequence,
     TaskTemplate,
@@ -241,6 +243,7 @@ module.exports = {
     Feedback,
     BugReport,
     AppVersion,
+    DeviceToken,
     RefreshToken,
     TagSequence,
     TaskTemplate,

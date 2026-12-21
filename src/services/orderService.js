@@ -456,7 +456,7 @@ class OrderService {
         : null)
       || null;
 
-    OrderEventBus.publishOrderCreated({
+    const eventPayload = {
       tenantId: Number(order.tenant_id),
       orderId: order.id,
       orderCode: payment?.code || null,
@@ -472,7 +472,14 @@ class OrderService {
       totalAmount: Number(payment?.final_price ?? payment?.total_price ?? 0),
       items,
       createdAt: toValidDate(order.createdAt),
-    });
+    };
+
+    OrderEventBus.publishOrderCreated(eventPayload);
+
+    // Push notification ke HP karyawan di cabang produksi (dapur).
+    // Fire-and-forget: kegagalan FCM tidak boleh membatalkan order.
+    const PushNotificationService = require('./pushNotificationService');
+    PushNotificationService.notifyOrderCreated(eventPayload).catch(() => {});
   }
 
   static async updateLeadStatus(customerId) {
